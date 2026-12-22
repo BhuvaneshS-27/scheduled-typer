@@ -12,59 +12,66 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 
   const { tabId, mode = "type_and_send", message, pressEnter } = task;
 
-  chrome.scripting.executeScript({
-    target: { tabId },
-    func: (actionMode, text, send) => {
-      const input =
-        document.querySelector('[contenteditable="true"]') ||
-        document.querySelector("textarea") ||
-        document.activeElement;
+  try {
+    await chrome.tabs.get(tabId);
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (actionMode, text, send) => {
+        const input =
+          document.querySelector('[contenteditable="true"]') ||
+          document.querySelector("textarea") ||
+          document.activeElement;
 
-      if (!input) return;
-      input.focus();
+        if (!input) return;
+        input.focus();
 
-      if (actionMode !== "enter_only") {
-        if (input.isContentEditable) {
-          document.execCommand("insertText", false, text);
-        } else {
-          input.value = text;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      }
-
-      const shouldSend = actionMode === "enter_only" || send;
-      if (shouldSend) {
-        setTimeout(() => {
-          const enterEvent = new KeyboardEvent("keydown", {
-            key: "Enter",
-            code: "Enter",
-            keyCode: 13,
-            which: 13,
-            bubbles: true,
-            cancelable: true
-          });
-          input.dispatchEvent(enterEvent);
-
-          // Fallback for editors where synthetic Enter does not submit pre-filled text
-          if (actionMode === "enter_only") {
-            const sendBtn =
-              document.querySelector('button[aria-label*="Send" i]') ||
-              document.querySelector('button[data-testid*="send" i]') ||
-              document.querySelector('button[type="submit"]');
-            if (sendBtn && !sendBtn.disabled) {
-              sendBtn.click();
+        if (actionMode !== "enter_only") {
+          if (input.isContentEditable) {
+            const inserted = document.execCommand("insertText", false, text);
+            if (!inserted) {
+              input.textContent = text;
+              input.dispatchEvent(new Event("input", { bubbles: true }));
             }
+          } else {
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
           }
-        }, 150);
-      }
-    },
-    args: [mode, message, pressEnter]
-  });
+        }
 
-  delete scheduledTasks[taskId];
-  const updatedHistory = history.map((item) =>
-    item.id === taskId ? { ...item, status: "Sent" } : item
-  );
+        const shouldSend = actionMode === "enter_only" || send;
+        if (shouldSend) {
+          setTimeout(() => {
+            const enterEvent = new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+              cancelable: true
+            });
+            input.dispatchEvent(enterEvent);
 
-  await chrome.storage.local.set({ scheduledTasks, history: updatedHistory });
+            if (actionMode === "enter_only") {
+              const sendBtn =
+                document.querySelector('button[aria-label*="Send" i]') ||
+                document.querySelector('button[data-testid*="send" i]') ||
+                document.querySelector('button[type="submit"]');
+              if (sendBtn && !sendBtn.disabled) {
+                sendBtn.click();
+              }
+            }
+          }, 150);
+        }
+      },
+      args: [mode, message, pressEnter]
+    });
+
+    delete scheduledTasks[taskId];
+    const updatedHistory = history.map((item) =>
+      item.id === taskId ? { ...item, status: "Sent" } : item
+    );
+    await chrome.storage.local.set({ scheduledTasks, history: updatedHistory });
+  } catch (err) {
+    console.error("Scheduled Typer execution failed:", err);
+  }
 });
