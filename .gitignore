@@ -1,0 +1,19 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor / IDE files
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# Build / release archives
+*.zip
+*.crx
+*.pem
+
+# Logs & temp files
+*.log
+npm-debug.log*

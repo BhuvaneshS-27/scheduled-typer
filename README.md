@@ -24,7 +24,7 @@ Built for resuming AI chats like **Claude** the moment a 6-hour token limit rese
 1. Download `scheduled-typer.zip` from the [**Releases**](https://github.com/BhuvaneshS-27/scheduled-typer/releases) page.
 2. Unzip the downloaded folder.
 3. Open `chrome://extensions/` (or `edge://extensions/`).
-4. Enable **Developer mode** in the top-right corner.
+4. Enable **Developer mode** in the top-right corner(for chrome) , bottom-left corner (for edge).
 5. Click **Load unpacked** and select the unzipped `scheduled-typer` folder.
 
 ## Important Notes
