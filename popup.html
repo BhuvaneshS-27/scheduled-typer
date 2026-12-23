@@ -46,8 +46,30 @@
     .history-meta {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      gap: 6px;
       color: #6b7280;
       margin-bottom: 2px;
+    }
+    .history-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cancel-item-btn {
+      width: auto;
+      margin: 0;
+      padding: 1px 6px;
+      font-size: 10px;
+      background: #f3f4f6;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+      border-radius: 3px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .cancel-item-btn:hover {
+      background: #fee2e2;
     }
     .history-tab {
       font-size: 10px;
@@ -59,6 +81,7 @@
     }
     .badge-sent { color: #16a34a; font-weight: 600; }
     .badge-pending { color: #2563eb; font-weight: 600; }
+    .badge-cancelled { color: #b91c1c; font-weight: 600; }
     .history-msg { color: #111827; word-break: break-word; }
     .empty { font-size: 11px; color: #9ca3af; margin-top: 4px; }
   </style>

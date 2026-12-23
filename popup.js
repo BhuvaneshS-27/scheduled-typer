@@ -8,10 +8,16 @@ function syncModeUI() {
 async function loadTabs() {
   const select = document.getElementById("tabSelect");
   const tabs = await chrome.tabs.query({});
-  select.innerHTML = "";
+  select.replaceChildren();
 
   tabs.forEach((tab) => {
-    if (!tab.url || tab.url.startsWith("chrome://") || tab.url.startsWith("chrome-extension://")) {
+    if (
+      !tab.url ||
+      tab.url.startsWith("chrome://") ||
+      tab.url.startsWith("chrome-extension://") ||
+      tab.url.startsWith("about:") ||
+      tab.url.startsWith("moz-extension://")
+    ) {
       return;
     }
     const option = document.createElement("option");
@@ -25,30 +31,90 @@ async function loadTabs() {
   });
 }
 
+async function cancelScheduledTask(taskId) {
+  await chrome.alarms.clear(`typeAlarm_${taskId}`);
+
+  const { scheduledTasks = {}, history = [] } = await chrome.storage.local.get([
+    "scheduledTasks",
+    "history"
+  ]);
+
+  delete scheduledTasks[taskId];
+
+  const updatedHistory = history.map((item) =>
+    item.id === taskId && item.status === "Scheduled"
+      ? { ...item, status: "Cancelled" }
+      : item
+  );
+
+  await chrome.storage.local.set({
+    scheduledTasks,
+    history: updatedHistory
+  });
+
+  const statusEl = document.getElementById("status");
+  statusEl.style.color = "#b91c1c";
+  statusEl.textContent = "Scheduled message cancelled.";
+  renderHistory();
+}
+
 async function renderHistory() {
   const { history = [] } = await chrome.storage.local.get("history");
   const listEl = document.getElementById("historyList");
-  listEl.innerHTML = "";
+  listEl.replaceChildren();
 
   if (history.length === 0) {
-    listEl.innerHTML = '<li class="empty">No scheduled messages yet.</li>';
+    const emptyLi = document.createElement("li");
+    emptyLi.className = "empty";
+    emptyLi.textContent = "No scheduled messages yet.";
+    listEl.appendChild(emptyLi);
     return;
   }
 
   history.forEach((item) => {
     const li = document.createElement("li");
     li.className = "history-item";
-    const statusClass = item.status === "Sent" ? "badge-sent" : "badge-pending";
-    const safeMsg = item.message.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const safeTab = (item.tabTitle || "Unknown tab").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    li.innerHTML = `
-      <div class="history-meta">
-        <span>${item.timeLabel}</span>
-        <span class="${statusClass}">${item.status}</span>
-      </div>
-      <div class="history-tab">Tab: ${safeTab}</div>
-      <div class="history-msg">${safeMsg}</div>
-    `;
+
+    const metaDiv = document.createElement("div");
+    metaDiv.className = "history-meta";
+
+    const timeSpan = document.createElement("span");
+    timeSpan.textContent = item.timeLabel || "";
+
+    const actionsDiv = document.createElement("div");
+    actionsDiv.className = "history-actions";
+
+    const badgeSpan = document.createElement("span");
+    if (item.status === "Sent") {
+      badgeSpan.className = "badge-sent";
+    } else if (item.status === "Cancelled") {
+      badgeSpan.className = "badge-cancelled";
+    } else {
+      badgeSpan.className = "badge-pending";
+    }
+    badgeSpan.textContent = item.status || "Scheduled";
+    actionsDiv.appendChild(badgeSpan);
+
+    if (item.status === "Scheduled" && item.id) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "cancel-item-btn";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", () => cancelScheduledTask(item.id));
+      actionsDiv.appendChild(cancelBtn);
+    }
+
+    metaDiv.append(timeSpan, actionsDiv);
+
+    const tabDiv = document.createElement("div");
+    tabDiv.className = "history-tab";
+    tabDiv.textContent = `Tab: ${item.tabTitle || "Unknown tab"}`;
+
+    const msgDiv = document.createElement("div");
+    msgDiv.className = "history-msg";
+    msgDiv.textContent = item.message || "";
+
+    li.append(metaDiv, tabDiv, msgDiv);
     listEl.appendChild(li);
   });
 }

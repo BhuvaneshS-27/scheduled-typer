@@ -22,7 +22,9 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
           document.querySelector("textarea") ||
           document.activeElement;
 
-        if (!input) return;
+        if (!input) {
+          throw new Error("No editable input found on target tab.");
+        }
         input.focus();
 
         if (actionMode !== "enter_only") {
