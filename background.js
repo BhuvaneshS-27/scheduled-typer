@@ -9,7 +9,6 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   ]);
 
   const scheduledTasks = initialData.scheduledTasks || {};
-  const history = initialData.history || [];
   const cancelledSet = new Set(initialData.cancelledTaskIds || []);
 
   if (cancelledSet.has(taskId)) {
@@ -20,13 +19,59 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   const task = scheduledTasks[taskId];
   if (!task) return;
 
-  const { tabId, mode = "type_and_send", message, pressEnter } = task;
+  const { tabId, tabTitle, tabUrl, mode = "type_and_send", message, pressEnter } = task;
 
-  try {
-    await chrome.tabs.get(tabId);
+  const isInjectableUrl = (url) => {
+    if (!url) return false;
+    return !(
+      url.startsWith("chrome://") ||
+      url.startsWith("chrome-extension://") ||
+      url.startsWith("edge://") ||
+      url.startsWith("about:") ||
+      url.startsWith("moz-extension://") ||
+      url.startsWith("view-source:")
+    );
+  };
 
+  async function resolveTargetTab(preferFallback = false) {
+    const tabs = await chrome.tabs.query({});
+    const injectableTabs = tabs.filter(
+      (t) => typeof t.id === "number" && t.id >= 0 && isInjectableUrl(t.url)
+    );
+
+    if (!preferFallback && typeof tabId === "number" && tabId >= 0) {
+      const exact = injectableTabs.find((t) => t.id === tabId);
+      if (exact) return exact;
+    }
+
+    if (tabUrl) {
+      const origin = (() => {
+        try {
+          return new URL(tabUrl).origin;
+        } catch {
+          return "";
+        }
+      })();
+      if (origin) {
+        const byOrigin = injectableTabs.find((t) => t.url.startsWith(origin));
+        if (byOrigin) return byOrigin;
+      }
+    }
+
+    if (tabTitle) {
+      const normalized = tabTitle.trim().toLowerCase();
+      const byTitle = injectableTabs.find(
+        (t) => t.title && t.title.trim().toLowerCase().startsWith(normalized)
+      );
+      if (byTitle) return byTitle;
+    }
+
+    throw new Error(`No injectable tab found for id: ${tabId} (${tabTitle || tabUrl || "unknown"}).`);
+  }
+
+  async function injectIntoTab(targetTabId) {
     await chrome.scripting.executeScript({
-      target: { tabId },
+      target: { tabId: targetTabId },
       func: async (actionMode, text, send) => {
         const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -100,6 +145,22 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
       },
       args: [mode, message, pressEnter]
     });
+  }
+
+  try {
+    let targetTab = await resolveTargetTab(false);
+
+    try {
+      await injectIntoTab(targetTab.id);
+    } catch (injectErr) {
+      const msg = String(injectErr?.message || injectErr);
+      if (msg.includes("No tab with id")) {
+        targetTab = await resolveTargetTab(true);
+        await injectIntoTab(targetTab.id);
+      } else {
+        throw injectErr;
+      }
+    }
 
     const latest = await chrome.storage.local.get([
       "scheduledTasks",

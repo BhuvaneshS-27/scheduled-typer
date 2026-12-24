@@ -22,6 +22,7 @@ async function loadTabs() {
     }
     const option = document.createElement("option");
     option.value = tab.id;
+    option.dataset.url = tab.url;
     const label = tab.title ? tab.title.slice(0, 42) : tab.url;
     option.textContent = label;
     if (tab.active) {
@@ -153,7 +154,9 @@ document.getElementById("clearHistory").addEventListener("click", async () => {
 document.getElementById("scheduleBtn").addEventListener("click", async () => {
   const tabSelect = document.getElementById("tabSelect");
   const tabId = Number(tabSelect.value);
-  const tabTitle = tabSelect.options[tabSelect.selectedIndex]?.textContent || "Selected tab";
+  const selectedOption = tabSelect.options[tabSelect.selectedIndex];
+  const tabTitle = selectedOption?.textContent || "Selected tab";
+  const tabUrl = selectedOption?.dataset.url || "";
   const mode = document.getElementById("modeSelect").value;
   const message = mode === "enter_only" ? "[Enter only]" : document.getElementById("message").value;
   const timeVal = document.getElementById("time").value;
@@ -191,6 +194,7 @@ document.getElementById("scheduleBtn").addEventListener("click", async () => {
     id: taskId,
     tabId,
     tabTitle,
+    tabUrl,
     mode,
     message,
     pressEnter
@@ -199,6 +203,7 @@ document.getElementById("scheduleBtn").addEventListener("click", async () => {
   history.unshift({
     id: taskId,
     tabTitle,
+    tabUrl,
     message,
     timeLabel,
     status: "Scheduled"
