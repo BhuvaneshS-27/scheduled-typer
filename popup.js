@@ -32,12 +32,20 @@ async function loadTabs() {
 }
 
 async function cancelScheduledTask(taskId) {
-  await chrome.alarms.clear(`typeAlarm_${taskId}`);
+  const alarmName = `typeAlarm_${taskId}`;
+  await chrome.alarms.clear(alarmName);
 
-  const { scheduledTasks = {}, history = [] } = await chrome.storage.local.get([
+  const data = await chrome.storage.local.get([
     "scheduledTasks",
-    "history"
+    "history",
+    "cancelledTaskIds"
   ]);
+
+  const scheduledTasks = data.scheduledTasks || {};
+  const history = data.history || [];
+  const cancelledTaskIds = Array.from(
+    new Set([taskId, ...(data.cancelledTaskIds || [])])
+  ).slice(0, 50);
 
   delete scheduledTasks[taskId];
 
@@ -49,13 +57,14 @@ async function cancelScheduledTask(taskId) {
 
   await chrome.storage.local.set({
     scheduledTasks,
-    history: updatedHistory
+    history: updatedHistory,
+    cancelledTaskIds
   });
 
   const statusEl = document.getElementById("status");
   statusEl.style.color = "#b91c1c";
   statusEl.textContent = "Scheduled message cancelled.";
-  renderHistory();
+  await renderHistory();
 }
 
 async function renderHistory() {
@@ -133,8 +142,12 @@ document.getElementById("clearHistory").addEventListener("click", async () => {
       await chrome.alarms.clear(alarm.name);
     }
   }
-  await chrome.storage.local.set({ history: [], scheduledTasks: {} });
-  renderHistory();
+  await chrome.storage.local.set({
+    history: [],
+    scheduledTasks: {},
+    cancelledTaskIds: []
+  });
+  await renderHistory();
 });
 
 document.getElementById("scheduleBtn").addEventListener("click", async () => {
@@ -161,13 +174,18 @@ document.getElementById("scheduleBtn").addEventListener("click", async () => {
     target.setDate(target.getDate() + 1);
   }
 
-  const taskId = Date.now().toString();
+  const taskId = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const timeLabel = target.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-  const { scheduledTasks = {}, history = [] } = await chrome.storage.local.get([
+  const data = await chrome.storage.local.get([
     "scheduledTasks",
-    "history"
+    "history",
+    "cancelledTaskIds"
   ]);
+
+  const scheduledTasks = data.scheduledTasks || {};
+  const history = data.history || [];
+  const cancelledTaskIds = (data.cancelledTaskIds || []).filter((id) => id !== taskId);
 
   scheduledTasks[taskId] = {
     id: taskId,
@@ -188,12 +206,13 @@ document.getElementById("scheduleBtn").addEventListener("click", async () => {
 
   await chrome.storage.local.set({
     scheduledTasks,
-    history: history.slice(0, 20)
+    history: history.slice(0, 20),
+    cancelledTaskIds
   });
 
-  chrome.alarms.create(`typeAlarm_${taskId}`, { when: target.getTime() });
+  await chrome.alarms.create(`typeAlarm_${taskId}`, { when: target.getTime() });
 
   statusEl.style.color = "#16a34a";
   statusEl.textContent = `Scheduled (${mode === "enter_only" ? "Enter only" : "Type & send"}) for ${timeLabel}.`;
-  renderHistory();
+  await renderHistory();
 });
